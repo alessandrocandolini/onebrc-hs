@@ -3,7 +3,14 @@
 # For more information, please see the documentation at:
 #   https://docs.haskellstack.org/en/stable/topics/lock_files
 
-packages: []
+packages:
+- completed:
+    hackage: bytestring-mmap-compat-0.2.3@sha256:820d4872075272a9af5608f1e01be17fa22bc1ee92a8b64f57fe1fb827e825f4,2480
+    pantry-tree:
+      sha256: d10bf55776b523f819a7b817085a7fb5709d83f063e5f15cac36a6ea4a3232f9
+      size: 673
+  original:
+    hackage: bytestring-mmap-compat-0.2.3@sha256:820d4872075272a9af5608f1e01be17fa22bc1ee92a8b64f57fe1fb827e825f4,2480
 snapshots:
 - completed:
     sha256: 2c234e9f6c9b52dbbd8e0c369dd55e275f1c143474d4a984a000588d37306e2c
