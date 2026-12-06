@@ -2,7 +2,7 @@
 
 module App where
 
-import Args (Args, parseArgs)
+import Args (Args (..), Command (..), parseArgs)
 import Data.Attoparsec.ByteString (Parser)
 import Data.ByteString.Char8 (ByteString)
 import Data.Semigroup (Sum (..))
@@ -31,7 +31,8 @@ program =
   getArgs >>= (handleParseResult . parseArgs) >>= program'
 
 program' :: Args -> IO ()
-program' = const (putStrLn "hello!")
+program' (Args _ Doctor) = putStrLn "hello!"
+program' (Args _ (Run _)) = putStrLn "File processing is not implemented yet."
 
 temperatureParser :: Parser Temperature
 temperatureParser = undefined

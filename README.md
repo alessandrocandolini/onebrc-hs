@@ -31,7 +31,7 @@ which generates a textual and HTML report.
 
 Note: Tests are run in the CI and test coverage reports are automatically uploaded to codecov.
 
-To **run** the executable via slack,
+To **run** the executable via stack,
 ```
 stack exec onebrc-hs
 ```
@@ -39,6 +39,11 @@ or passing arguments
 ```
 stack exec onebrc-hs -- -v doctor
 ```
+Use the `run` command with `-f` (or `--file`) to specify the input file:
+```
+stack exec onebrc-hs -- run -f path/to/measurements.txt
+```
+The input path defaults to `measurements.txt`. The `doctor` command remains available to check the CLI. The `run` command currently reports that file processing is not implemented yet.
 
 To **install** the executable under `~/.local/bin`,
 ```
