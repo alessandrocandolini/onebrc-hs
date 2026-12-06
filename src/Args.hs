@@ -4,7 +4,9 @@ import Options.Applicative
 data Args = Args Flags Command deriving (Eq,Show)
 
 data Command
-    = Doctor deriving (Eq, Show)
+    = Doctor
+    | Run FilePath
+    deriving (Eq, Show)
 
 data Verbosity = Verbose | NotVerbose deriving (Eq,Show)
 
@@ -20,9 +22,20 @@ verbosity = flag NotVerbose Verbose
 flags :: Parser Flags
 flags = Flags <$> verbosity
 
+inputFile :: Parser FilePath
+inputFile = strOption
+  ( long "file"
+    <> short 'f'
+    <> metavar "FILE"
+    <> value "measurements.txt"
+    <> showDefault
+    <> help "Path of the input file"
+  )
+
 commands :: Parser Command
 commands = hsubparser
-  ( command "doctor" (info (pure Doctor) ( progDesc "check the CLI is working" ))
+  ( command "doctor" (withInfo (pure Doctor) "check the CLI is working")
+    <> command "run" (withInfo (Run <$> inputFile) "Process the input file")
   )
 
 withInfo :: Parser a -> String -> ParserInfo a
