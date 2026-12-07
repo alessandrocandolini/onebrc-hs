@@ -25,6 +25,29 @@ spec = describe "Simple test" $ do
     parseOnly (measurementParser <* endOfInput) "Oslo;12.5"
       `shouldBe` Right (Measurement (StationName "Oslo") (Temperature 12.5))
 
+  describe "bespokeTemperatureParser" $ do
+    it "matches double for every tenth from -99.9 to 99.9" $
+      mapM_
+        (\tenths -> do
+          let magnitude = abs tenths
+              input = B.pack $
+                (if tenths < 0 then "-" else "")
+                  <> show (magnitude `div` 10)
+                  <> "."
+                  <> show (magnitude `mod` 10)
+          parseOnly (bespokeTemperatureParser <* endOfInput) input
+            `shouldBe` parseOnly (temperatureParser <* endOfInput) input)
+        [-999 .. 999 :: Int]
+
+    it "preserves negative zero" $
+      case parseOnly bespokeTemperatureParser "-0.0" of
+        Right (Temperature t) -> isNegativeZero t `shouldBe` True
+        Left err -> expectationFailure err
+
+    it "leaves the newline for the record parser" $
+      parseOnly ((,) <$> bespokeTemperatureParser <*> takeByteString) "-9.8\nOslo;1.0\n"
+        `shouldBe` Right (Temperature (-9.8), "\nOslo;1.0\n")
+
   describe "aggregateStats" $ do
     it "aggregates empty input" $
       runConduit (aggregateStats "") `shouldReturn` M.empty
