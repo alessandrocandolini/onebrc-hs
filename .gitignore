@@ -19,6 +19,7 @@
 *.aux
 *.hp
 *.eventlog
+onebrc-hs
 onebrc-hs.cabal
 hls.log
 cabal.project.local

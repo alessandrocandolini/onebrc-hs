@@ -5,8 +5,10 @@ data Args = Args Flags Command deriving (Eq,Show)
 
 data Command
     = Doctor
-    | Run FilePath
+    | Run FilePath Method
     deriving (Eq, Show)
+
+data Method = Conduit | List | Fold | ExternalFold deriving (Eq, Show)
 
 data Verbosity = Verbose | NotVerbose deriving (Eq,Show)
 
@@ -32,10 +34,26 @@ inputFile = strOption
     <> help "Path of the input file"
   )
 
+method :: Parser Method
+method = option (eitherReader readMethod)
+  ( long "method"
+    <> metavar "conduit|list|fold|external-fold"
+    <> value Fold
+    <> showDefaultWith (const "fold")
+    <> completeWith ["conduit", "list", "fold", "external-fold"]
+    <> help "Aggregation method"
+  )
+ where
+  readMethod "conduit" = Right Conduit
+  readMethod "list" = Right List
+  readMethod "fold" = Right Fold
+  readMethod "external-fold" = Right ExternalFold
+  readMethod _ = Left "Expected conduit, list, fold, or external-fold"
+
 commands :: Parser Command
 commands = hsubparser
   ( command "doctor" (withInfo (pure Doctor) "check the CLI is working")
-    <> command "run" (withInfo (Run <$> inputFile) "Process the input file")
+    <> command "run" (withInfo (Run <$> inputFile <*> method) "Process the input file")
   )
 
 withInfo :: Parser a -> String -> ParserInfo a

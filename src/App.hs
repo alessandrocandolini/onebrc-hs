@@ -1,14 +1,19 @@
+{-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE DerivingVia #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE StrictData #-}
 
 module App where
 
-import Args (Args (..), Command (..), parseArgs)
-import Data.Attoparsec.ByteString (Parser, parseOnly, sepBy)
-import Data.Attoparsec.ByteString.Char8 (char, double, endOfInput, sepBy', takeTill, takeWhile1)
+import Args (Args (..), Command (..), Method (..), parseArgs)
+import Control.Monad (unless)
+import Data.Attoparsec.ByteString (IResult (..), Parser, parse, parseOnly, peekWord8, sepBy)
+import Data.Attoparsec.ByteString.Char8 (char, double, sepBy', takeTill, takeWhile1)
 import Data.ByteString.Char8 (ByteString)
 import qualified Data.ByteString.Char8 as B
+import Data.Conduit (ConduitT, runConduit, yield, (.|))
+import Data.Conduit.Attoparsec (conduitParser)
+import qualified Data.Conduit.Combinators as C
 import qualified Data.Map.Strict as M
 import Data.Semigroup (Sum (..))
 import Options.Applicative (handleParseResult)
@@ -54,6 +59,13 @@ feedMeasurementToStats (Measurement s t) = insertOrUpdate initStats updateStats 
 aggregate :: [Measurement] -> AccumulatedStats
 aggregate = foldl' (flip feedMeasurementToStats) M.empty
 
+aggregateStats :: ByteString -> ConduitT () o IO AccumulatedStats
+aggregateStats bytes =
+  unless (B.null bytes) (yield bytes)
+    .| conduitParser (measurementParser <* char '\n')
+    .| C.map snd
+    .| C.foldl (flip feedMeasurementToStats) M.empty
+
 formatTemperature :: Temperature -> ByteString
 formatTemperature (Temperature t) = B.pack (printf "%.1f" t)
 
@@ -80,7 +92,11 @@ program =
 
 program' :: Args -> IO ()
 program' (Args _ Doctor) = putStrLn "hello!"
-program' (Args _ (Run filepath)) = run filepath
+program' (Args _ (Run filepath method)) = case method of
+  Conduit -> runStreaming filepath
+  List -> run filepath
+  Fold -> runFold filepath
+  ExternalFold -> runExternalFold filepath
 
 run :: FilePath -> IO ()
 run filepath = do
@@ -90,6 +106,48 @@ run filepath = do
   case resultsOrError of
     Right res -> B.putStrLn res
     Left e -> putStrLn e
+
+runStreaming :: FilePath -> IO ()
+runStreaming filepath = do
+  bytes <- B.readFile filepath
+  stats <- runConduit (aggregateStats bytes)
+  B.putStrLn (formatResults stats)
+
+runFold :: FilePath -> IO ()
+runFold filepath = do
+  bytes <- B.readFile filepath
+  case parseOnly aggregateStatsParser bytes of
+    Right stats -> B.putStrLn (formatResults stats)
+    Left e -> putStrLn e
+
+runExternalFold :: FilePath -> IO ()
+runExternalFold filepath = do
+  bytes <- B.readFile filepath
+  case foldRecords (flip feedMeasurementToStats) M.empty bytes of
+    Right stats -> B.putStrLn (formatResults stats)
+    Left e -> putStrLn e
+
+foldRecords :: (s -> Measurement -> s) -> s -> ByteString -> Either String s
+foldRecords step = go
+ where
+  go !acc bytes
+    | B.null bytes = Right acc
+    | otherwise = consume acc (parse (measurementParser <* char '\n') bytes)
+
+  consume !acc = \case
+    Done remaining measurement -> go (step acc measurement) remaining
+    -- The whole input is already available, so an empty feed signals EOF.
+    Partial continue -> consume acc (continue B.empty)
+    Fail _ _ message -> Left message
+
+aggregateStatsParser :: Parser AccumulatedStats
+aggregateStatsParser = go M.empty
+ where
+  go !stats = peekWord8 >>= \case
+    Nothing -> pure stats
+    Just _ -> do
+      measurement <- measurementParser <* char '\n'
+      go (feedMeasurementToStats measurement stats)
 
 stationNameParser :: Parser StationName
 stationNameParser = (StationName <$> takeTill (== ';')) <* char ';'
