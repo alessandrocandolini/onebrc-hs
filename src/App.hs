@@ -13,6 +13,7 @@ import qualified Data.Map.Strict as M
 import Data.Semigroup (Sum (..))
 import Options.Applicative (handleParseResult)
 import System.Environment (getArgs)
+import Text.Printf (printf)
 
 newtype StationName = StationName ByteString deriving (Eq, Show, Ord)
 
@@ -53,6 +54,26 @@ feedMeasurementToStats (Measurement s t) = insertOrUpdate initStats updateStats 
 aggregate :: [Measurement] -> AccumulatedStats
 aggregate = foldl' (flip feedMeasurementToStats) M.empty
 
+formatTemperature :: Temperature -> ByteString
+formatTemperature (Temperature t) = B.pack (printf "%.1f" t)
+
+formatResults :: AccumulatedStats -> ByteString
+formatResults stats =
+  "{" <> B.intercalate ", " (map formatStation (M.toAscList stats)) <> "}"
+ where
+  formatStation (StationName station, stationStats) =
+    station
+      <> "="
+      <> B.intercalate
+        "/"
+        ( map
+            formatTemperature
+            [ minTemperature stationStats
+            , averageTemperature stationStats
+            , maxTemperature stationStats
+            ]
+        )
+
 program :: IO ()
 program =
   getArgs >>= (handleParseResult . parseArgs) >>= program'
@@ -65,9 +86,10 @@ run :: FilePath -> IO ()
 run filepath = do
   bytes <- B.readFile filepath
   let measurementsOrError = parseOnly parser bytes
-  case measurementsOrError of
-    Right measurements -> print $ aggregate measurements
-    Left e -> print e
+  let resultsOrError = fmap (formatResults . aggregate) measurementsOrError
+  case resultsOrError of
+    Right res -> B.putStrLn res
+    Left e -> putStrLn e
 
 stationNameParser :: Parser StationName
 stationNameParser = (StationName <$> takeTill (== ';')) <* char ';'

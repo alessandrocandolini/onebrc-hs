@@ -3,6 +3,7 @@ module AppSpec where
 import App
 import Data.Attoparsec.ByteString
 import qualified Data.Map.Strict as M
+import Data.Text.Encoding (encodeUtf8)
 import Test.Hspec
 import Test.Hspec.QuickCheck
 import Test.QuickCheck (Arbitrary (arbitrary), NonEmptyList (..))
@@ -21,6 +22,22 @@ spec = describe "Simple test" $ do
   it "parses a station and positive temperature, consuming all input" $
     parseOnly (measurementParser <* endOfInput) "Oslo;12.5"
       `shouldBe` Right (Measurement (StationName "Oslo") (Temperature 12.5))
+
+  describe "formatResults" $ do
+    it "formats an empty result" $
+      formatResults M.empty `shouldBe` "{}"
+
+    it "orders stations and prints min/mean/max to one decimal, preserving UTF-8 names" $
+      let zurich = StationName (encodeUtf8 "Zürich")
+          berlin = StationName "Berlin"
+          measurements =
+            [ Measurement zurich (Temperature 10)
+            , Measurement berlin (Temperature (-2.5))
+            , Measurement zurich (Temperature 11)
+            , Measurement zurich (Temperature 11)
+            ]
+       in formatResults (aggregate measurements)
+            `shouldBe` encodeUtf8 "{Berlin=-2.5/-2.5/-2.5, Zürich=10.0/10.7/11.0}"
 
   describe "insertOrUpdate" $ do
     prop "always contains the supplied key, regardless of the initial map" $
