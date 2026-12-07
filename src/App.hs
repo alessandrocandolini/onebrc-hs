@@ -6,7 +6,7 @@ module App where
 
 import Args (Args (..), Command (..), parseArgs)
 import Data.Attoparsec.ByteString (Parser, parseOnly, sepBy)
-import Data.Attoparsec.ByteString.Char8 (char, double, endOfInput, takeTill, takeWhile1)
+import Data.Attoparsec.ByteString.Char8 (char, double, endOfInput, sepBy', takeTill, takeWhile1)
 import Data.ByteString.Char8 (ByteString)
 import qualified Data.ByteString.Char8 as B
 import qualified Data.Map.Strict as M
@@ -101,4 +101,4 @@ measurementParser :: Parser Measurement
 measurementParser = Measurement <$> stationNameParser <*> temperatureParser
 
 parser :: Parser [Measurement]
-parser = sepBy measurementParser (char '\n')
+parser = sepBy' measurementParser (char '\n')

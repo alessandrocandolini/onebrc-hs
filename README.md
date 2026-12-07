@@ -61,6 +61,32 @@ stack exec onebrc-hs -- run -f resources/sample.txt +RTS -s -N1
 ```
 `-s` prints allocation, garbage collection, and timing statistics. `-N1` uses one RTS capability, overriding the executable's default `-N` setting.
 
+To record a **heap profile** alongside the runtime statistics, without a profiling build:
+```
+stack exec onebrc-hs -- run -f path/to/measurements.txt +RTS -N1 -s -hT -l -i1
+```
+`-hT` samples live heap usage by closure type, including data constructors and thunks. `-l` enables event logging, recording the profile in `onebrc-hs.eventlog` in the current directory. `-i1` sets the sampling interval to one second instead of the default 0.1 seconds, reducing profiling overhead at the cost of a less detailed timeline. For timing comparisons, omit `-hT -l -i1` and use only `+RTS -N1 -s`.
+
+With [eventlog2html](https://hackage.haskell.org/package/eventlog2html) installed, render the profile:
+```
+eventlog2html onebrc-hs.eventlog
+```
+Then open `onebrc-hs.eventlog.html` in a web browser.
+
+To build with **time and allocation profiling** enabled:
+```
+stack build --profile
+stack exec onebrc-hs -- run -f path/to/measurements.txt +RTS -N1 -p
+```
+This enables profiling for the executable and libraries, and adds cost centres to attribute execution time and allocation to the code. Dependencies may need rebuilding. The run writes a report to `onebrc-hs.prof`.
+
+To return to a regular optimized build for benchmarking:
+```
+stack build --no-library-profiling --no-executable-profiling
+stack exec onebrc-hs -- run -f path/to/measurements.txt +RTS -N1 -s
+```
+`--no-library-profiling` disables profiling builds of libraries; `--no-executable-profiling` disables profiling builds of executables. Neither flag disables RTS options: the executable is configured with `-rtsopts`, so `-s` statistics and `-hT -l` heap profiling remain available. Cost-centre profiling options such as `-p` and `-hc` require a profiling build. Disable both library and executable profiling when returning to ordinary timing measurements.
+
 To run a version of **ghci** compatible with the resolver
 ```
 stack ghci
