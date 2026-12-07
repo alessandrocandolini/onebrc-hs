@@ -1,23 +1,81 @@
 module AppSpec where
 
 import App
-import qualified Data.Attoparsec.ByteString as A
+import Data.Attoparsec.ByteString
+import qualified Data.Map.Strict as M
 import Test.Hspec
 import Test.Hspec.QuickCheck
+import Test.QuickCheck (Arbitrary (arbitrary), NonEmptyList (..))
+import Test.QuickCheck.Function (Fun (..))
 import Test.QuickCheck.Property
+
+instance Arbitrary Temperature where
+  arbitrary = Temperature <$> arbitrary
 
 spec :: Spec
 spec = describe "Simple test" $ do
-  it "example-based unit test" $
-    1 `shouldBe` 1
-
-  prop "property-based unit test" $
-    \l -> reverse (reverse l) == (l :: [Int])
-
   it "parses a station and negative temperature, consuming all input" $
-    A.parseOnly (measurementParser <* A.endOfInput) "Oslo;-12.5"
+    parseOnly (measurementParser <* endOfInput) "Oslo;-12.5"
       `shouldBe` Right (Measurement (StationName "Oslo") (Temperature (-12.5)))
 
   it "parses a station and positive temperature, consuming all input" $
-    A.parseOnly (measurementParser <* A.endOfInput) "Oslo;12.5"
+    parseOnly (measurementParser <* endOfInput) "Oslo;12.5"
       `shouldBe` Right (Measurement (StationName "Oslo") (Temperature 12.5))
+
+  describe "insertOrUpdate" $ do
+    prop "always contains the supplied key, regardless of the initial map" $
+      \(Fun _ create) (Fun _ update) key value initial ->
+        let result =
+              insertOrUpdate
+                create
+                (curry update)
+                key
+                (value :: Int)
+                (initial :: M.Map Int Int)
+         in M.member key result === True
+
+    prop "leaves all other keys and their values unchanged" $
+      \(Fun _ create) (Fun _ update) key value initial ->
+        let result =
+              insertOrUpdate
+                create
+                (curry update)
+                key
+                (value :: Int)
+                (initial :: M.Map Int Int)
+         in M.delete key result === M.delete key initial
+
+  describe "aggregate" $ do
+    prop "produces exactly one station with the statistics of its temperature list" $
+      \(NonEmpty temperatures) ->
+        let station = StationName "Oslo"
+            measurements = Measurement station <$> temperatures
+            expected =
+              Stats
+                { minTemperature = minimum temperatures
+                , maxTemperature = maximum temperatures
+                , accumulateTemperatures = Temperature (sum [t | Temperature t <- temperatures])
+                , totalNumberOfMeasurements = length temperatures
+                }
+         in aggregate measurements === M.singleton station expected
+
+    prop "records the minimum of a nonempty list of temperatures" $
+      \(NonEmpty temperatures) ->
+        fmap minTemperature (aggregateTemperatures temperatures)
+          === Just (minimum temperatures)
+
+    prop "records the maximum of a nonempty list of temperatures" $
+      \(NonEmpty temperatures) ->
+        fmap maxTemperature (aggregateTemperatures temperatures)
+          === Just (maximum temperatures)
+
+    prop "counts every measurement in a nonempty list of temperatures" $
+      \(NonEmpty temperatures) ->
+        fmap totalNumberOfMeasurements (aggregateTemperatures temperatures)
+          === Just (length temperatures)
+
+aggregateTemperatures :: [Temperature] -> Maybe Stats
+aggregateTemperatures temperatures =
+  M.lookup station (aggregate (map (Measurement station) temperatures))
+ where
+  station = StationName "Oslo"

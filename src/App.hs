@@ -1,4 +1,6 @@
 {-# LANGUAGE DerivingVia #-}
+{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE StrictData #-}
 
 module App where
 
@@ -7,11 +9,12 @@ import Data.Attoparsec.ByteString (Parser, parseOnly, sepBy)
 import Data.Attoparsec.ByteString.Char8 (char, double, endOfInput, takeTill, takeWhile1)
 import Data.ByteString.Char8 (ByteString)
 import qualified Data.ByteString.Char8 as B
+import qualified Data.Map.Strict as M
 import Data.Semigroup (Sum (..))
 import Options.Applicative (handleParseResult)
 import System.Environment (getArgs)
 
-newtype StationName = StationName ByteString deriving (Eq, Show)
+newtype StationName = StationName ByteString deriving (Eq, Show, Ord)
 
 newtype Temperature = Temperature Double
   deriving (Eq, Show, Ord)
@@ -27,8 +30,28 @@ data Stats = Stats
   }
   deriving (Eq, Show)
 
+type AccumulatedStats = M.Map StationName Stats
+
+initStats :: Temperature -> Stats
+initStats t = Stats t t t 1
+
+updateStats :: Temperature -> Stats -> Stats
+updateStats t (Stats a b c n) = Stats (min a t) (max b t) (c <> t) (n + 1)
+
 averageTemperature :: Stats -> Temperature
 averageTemperature (Stats _ _ (Temperature t) c) = Temperature $ t / fromIntegral c
+
+insertOrUpdate :: (Ord a) => (c -> b) -> (c -> b -> b) -> a -> c -> M.Map a b -> M.Map a b
+insertOrUpdate p q a c = M.alter p' a
+ where
+  p' Nothing = Just (p c)
+  p' (Just b) = Just (q c b)
+
+feedMeasurementToStats :: Measurement -> AccumulatedStats -> AccumulatedStats
+feedMeasurementToStats (Measurement s t) = insertOrUpdate initStats updateStats s t
+
+aggregate :: [Measurement] -> AccumulatedStats
+aggregate = foldl' (flip feedMeasurementToStats) M.empty
 
 program :: IO ()
 program =
@@ -42,7 +65,9 @@ run :: FilePath -> IO ()
 run filepath = do
   bytes <- B.readFile filepath
   let measurementsOrError = parseOnly parser bytes
-  print measurementsOrError
+  case measurementsOrError of
+    Right measurements -> print $ aggregate measurements
+    Left e -> print e
 
 stationNameParser :: Parser StationName
 stationNameParser = (StationName <$> takeTill (== ';')) <* char ';'
