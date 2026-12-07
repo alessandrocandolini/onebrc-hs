@@ -5,7 +5,7 @@
 
 module App where
 
-import Args (Args (..), Command (..), Method (..), parseArgs)
+import Args (Args (..), Command (..), InputMode (..), Method (..), parseArgs)
 import Control.Monad (unless)
 import Data.Attoparsec.ByteString (IResult (..), Parser, anyWord8, parse, parseOnly, peekWord8, sepBy)
 import Data.Attoparsec.ByteString.Char8 (char, decimal, double, sepBy', takeTill, takeWhile1)
@@ -18,6 +18,7 @@ import qualified Data.Map.Strict as M
 import Data.Semigroup (Sum (..))
 import Options.Applicative (handleParseResult)
 import System.Environment (getArgs)
+import System.IO.MMap (mmapFileByteString)
 import Text.Printf (printf)
 
 newtype StationName = StationName ByteString deriving (Eq, Show, Ord)
@@ -92,37 +93,41 @@ program =
 
 program' :: Args -> IO ()
 program' (Args _ Doctor) = putStrLn "hello!"
-program' (Args _ (Run filepath method)) = case method of
-  Conduit -> runStreaming filepath
-  List -> run filepath
-  Fold -> runFold filepath
-  ExternalFold -> runExternalFold filepath
+program' (Args _ (Run filepath method inputMode)) = case method of
+  Conduit -> runStreaming inputMode filepath
+  List -> run inputMode filepath
+  Fold -> runFold inputMode filepath
+  ExternalFold -> runExternalFold inputMode filepath
 
-run :: FilePath -> IO ()
-run filepath = do
-  bytes <- B.readFile filepath
+readInput :: InputMode -> FilePath -> IO ByteString
+readInput ReadFile filepath = B.readFile filepath
+readInput MMap filepath = mmapFileByteString filepath Nothing
+
+run :: InputMode -> FilePath -> IO ()
+run inputMode filepath = do
+  bytes <- readInput inputMode filepath
   let measurementsOrError = parseOnly parser bytes
   let resultsOrError = fmap (formatResults . aggregate) measurementsOrError
   case resultsOrError of
     Right res -> B.putStrLn res
     Left e -> putStrLn e
 
-runStreaming :: FilePath -> IO ()
-runStreaming filepath = do
-  bytes <- B.readFile filepath
+runStreaming :: InputMode -> FilePath -> IO ()
+runStreaming inputMode filepath = do
+  bytes <- readInput inputMode filepath
   stats <- runConduit (aggregateStats bytes)
   B.putStrLn (formatResults stats)
 
-runFold :: FilePath -> IO ()
-runFold filepath = do
-  bytes <- B.readFile filepath
+runFold :: InputMode -> FilePath -> IO ()
+runFold inputMode filepath = do
+  bytes <- readInput inputMode filepath
   case parseOnly aggregateStatsParser bytes of
     Right stats -> B.putStrLn (formatResults stats)
     Left e -> putStrLn e
 
-runExternalFold :: FilePath -> IO ()
-runExternalFold filepath = do
-  bytes <- B.readFile filepath
+runExternalFold :: InputMode -> FilePath -> IO ()
+runExternalFold inputMode filepath = do
+  bytes <- readInput inputMode filepath
   case foldRecords (flip feedMeasurementToStats) M.empty bytes of
     Right stats -> B.putStrLn (formatResults stats)
     Left e -> putStrLn e

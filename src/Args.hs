@@ -5,10 +5,12 @@ data Args = Args Flags Command deriving (Eq,Show)
 
 data Command
     = Doctor
-    | Run FilePath Method
+    | Run FilePath Method InputMode
     deriving (Eq, Show)
 
 data Method = Conduit | List | Fold | ExternalFold deriving (Eq, Show)
+
+data InputMode = ReadFile | MMap deriving (Eq, Show)
 
 data Verbosity = Verbose | NotVerbose deriving (Eq,Show)
 
@@ -50,10 +52,14 @@ method = option (eitherReader readMethod)
   readMethod "external-fold" = Right ExternalFold
   readMethod _ = Left "Expected conduit, list, fold, or external-fold"
 
+inputMode :: Parser InputMode
+inputMode = flag ReadFile MMap
+  (long "mmap" <> help "Memory-map the input file instead of reading it into a buffer")
+
 commands :: Parser Command
 commands = hsubparser
   ( command "doctor" (withInfo (pure Doctor) "check the CLI is working")
-    <> command "run" (withInfo (Run <$> inputFile <*> method) "Process the input file")
+    <> command "run" (withInfo (Run <$> inputFile <*> method <*> inputMode) "Process the input file")
   )
 
 withInfo :: Parser a -> String -> ParserInfo a

@@ -25,25 +25,38 @@ spec = describe "Args parser" $ do
 
   it "defaults run to measurements.txt and the fold method" $
     parseArgsMaybe ["run"]
-      `shouldBe` Right (Args (Flags NotVerbose) (Run "measurements.txt" Fold))
+      `shouldBe` Right (Args (Flags NotVerbose) (Run "measurements.txt" Fold ReadFile))
 
   it "accepts an explicit file using -f" $
     parseArgsMaybe ["run", "-f", "data/input.txt"]
-      `shouldBe` Right (Args (Flags NotVerbose) (Run "data/input.txt" Fold))
+      `shouldBe` Right (Args (Flags NotVerbose) (Run "data/input.txt" Fold ReadFile))
 
   it "accepts an explicit file using --file" $
     parseArgsMaybe ["run", "--file", "/tmp/input.txt"]
-      `shouldBe` Right (Args (Flags NotVerbose) (Run "/tmp/input.txt" Fold))
+      `shouldBe` Right (Args (Flags NotVerbose) (Run "/tmp/input.txt" Fold ReadFile))
 
   it "accepts a file path containing spaces alongside verbose output" $
     parseArgsMaybe ["-v", "run", "-f", "data/my measurements.txt"]
-      `shouldBe` Right (Args (Flags Verbose) (Run "data/my measurements.txt" Fold))
+      `shouldBe` Right (Args (Flags Verbose) (Run "data/my measurements.txt" Fold ReadFile))
 
   mapM_ (\(name, selectedMethod) ->
     it ("selects the " <> name <> " method") $
       parseArgsMaybe ["run", "--method", name, "-f", "data/input.txt"]
-        `shouldBe` Right (Args (Flags NotVerbose) (Run "data/input.txt" selectedMethod)))
+        `shouldBe` Right (Args (Flags NotVerbose) (Run "data/input.txt" selectedMethod ReadFile)))
     [("conduit", Conduit), ("list", List), ("fold", Fold), ("external-fold", ExternalFold)]
+
+  mapM_ (\(name, selectedMethod) ->
+    it ("enables mmap with the " <> name <> " method") $
+      parseArgsMaybe ["run", "--mmap", "--method", name, "-f", "data/input.txt"]
+        `shouldBe` Right (Args (Flags NotVerbose) (Run "data/input.txt" selectedMethod MMap)))
+    [("conduit", Conduit), ("list", List), ("fold", Fold), ("external-fold", ExternalFold)]
+
+  it "enables mmap with the default file and method" $
+    parseArgsMaybe ["run", "--mmap"]
+      `shouldBe` Right (Args (Flags NotVerbose) (Run "measurements.txt" Fold MMap))
+
+  it "keeps mmap specific to run" $
+    parseArgsMaybe ["doctor", "--mmap"] `shouldSatisfy` isLeft
 
   it "rejects an unknown method" $
     parseArgsMaybe ["run", "--method", "unknown"] `shouldSatisfy` isLeft
@@ -74,6 +87,7 @@ spec = describe "Args parser" $ do
         message `shouldSatisfy` isInfixOf "--file"
         message `shouldSatisfy` isInfixOf "measurements.txt"
         message `shouldSatisfy` isInfixOf "--method"
+        message `shouldSatisfy` isInfixOf "--mmap"
         message `shouldSatisfy` isInfixOf "conduit|list|fold|external-fold"
         message `shouldSatisfy` isInfixOf "default: fold"
       _ -> expectationFailure "Expected run help"
