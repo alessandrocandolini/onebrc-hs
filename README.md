@@ -43,13 +43,23 @@ Use the `run` command with `-f` (or `--file`) to specify the input file:
 ```
 stack exec onebrc-hs -- run -f path/to/measurements.txt
 ```
-The input path defaults to `measurements.txt`. The `doctor` command remains available to check the CLI. The `run` command currently reports that file processing is not implemented yet.
+The input path defaults to `measurements.txt`. The `doctor` command remains available to check the CLI.
 
 To **install** the executable under `~/.local/bin`,
 ```
 stack install
 ```
 and the executable can be run with `onebrc-hs` assuming `~/.local/bin` is in the `$PATH` variable.
+
+To get runtime performance statistics from the Haskell RTS:
+```
+onebrc-hs run -f path/to/measurements.txt +RTS -s -N1
+```
+For example, using the sample file via Stack:
+```
+stack exec onebrc-hs -- run -f resources/sample.txt +RTS -s -N1
+```
+`-s` prints allocation, garbage collection, and timing statistics. `-N1` uses one RTS capability, overriding the executable's default `-N` setting.
 
 To run a version of **ghci** compatible with the resolver
 ```
