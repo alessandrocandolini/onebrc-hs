@@ -7,8 +7,8 @@ module App where
 
 import Args (Args (..), Command (..), Method (..), parseArgs)
 import Control.Monad (unless)
-import Data.Attoparsec.ByteString (IResult (..), Parser, parse, parseOnly, peekWord8, sepBy)
-import Data.Attoparsec.ByteString.Char8 (char, double, sepBy', takeTill, takeWhile1)
+import Data.Attoparsec.ByteString (IResult (..), Parser, anyWord8, parse, parseOnly, peekWord8, sepBy)
+import Data.Attoparsec.ByteString.Char8 (char, decimal, double, sepBy', takeTill, takeWhile1)
 import Data.ByteString.Char8 (ByteString)
 import qualified Data.ByteString.Char8 as B
 import Data.Conduit (ConduitT, runConduit, yield, (.|))
@@ -143,11 +143,12 @@ foldRecords step = go
 aggregateStatsParser :: Parser AccumulatedStats
 aggregateStatsParser = go M.empty
  where
-  go !stats = peekWord8 >>= \case
-    Nothing -> pure stats
-    Just _ -> do
-      measurement <- measurementParser <* char '\n'
-      go (feedMeasurementToStats measurement stats)
+  go !stats =
+    peekWord8 >>= \case
+      Nothing -> pure stats
+      Just _ -> do
+        measurement <- measurementParser <* char '\n'
+        go (feedMeasurementToStats measurement stats)
 
 stationNameParser :: Parser StationName
 stationNameParser = (StationName <$> takeTill (== ';')) <* char ';'
@@ -155,8 +156,21 @@ stationNameParser = (StationName <$> takeTill (== ';')) <* char ';'
 temperatureParser :: Parser Temperature
 temperatureParser = Temperature <$> double
 
+bespokeTemperatureParser :: Parser Temperature
+bespokeTemperatureParser = do
+  negative <-
+    peekWord8 >>= \case
+      Just 45 -> anyWord8 *> pure True
+      _ -> pure False
+  whole <- decimal :: Parser Int
+  _ <- char '.'
+  fraction <- anyWord8
+  let tenths = whole * 10 + fromIntegral fraction - 48
+      value = fromIntegral tenths / 10
+  pure (Temperature (if negative then negate value else value))
+
 measurementParser :: Parser Measurement
-measurementParser = Measurement <$> stationNameParser <*> temperatureParser
+measurementParser = Measurement <$> stationNameParser <*> bespokeTemperatureParser
 
 parser :: Parser [Measurement]
 parser = sepBy' measurementParser (char '\n')
