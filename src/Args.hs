@@ -8,7 +8,7 @@ data Command
     | Run FilePath Method InputMode
     deriving (Eq, Show)
 
-data Method = Conduit | List | Fold | ExternalFold deriving (Eq, Show)
+data Method = Conduit | List | Fold | ExternalFold | ByteStringLexing | FlatParse deriving (Eq, Show)
 
 data InputMode = ReadFile | MMap deriving (Eq, Show)
 
@@ -39,10 +39,10 @@ inputFile = strOption
 method :: Parser Method
 method = option (eitherReader readMethod)
   ( long "method"
-    <> metavar "conduit|list|fold|external-fold"
+    <> metavar "conduit|list|fold|external-fold|bytestring-lexing|flatparse"
     <> value Fold
     <> showDefaultWith (const "fold")
-    <> completeWith ["conduit", "list", "fold", "external-fold"]
+    <> completeWith ["conduit", "list", "fold", "external-fold", "bytestring-lexing", "flatparse"]
     <> help "Aggregation method"
   )
  where
@@ -50,7 +50,9 @@ method = option (eitherReader readMethod)
   readMethod "list" = Right List
   readMethod "fold" = Right Fold
   readMethod "external-fold" = Right ExternalFold
-  readMethod _ = Left "Expected conduit, list, fold, or external-fold"
+  readMethod "bytestring-lexing" = Right ByteStringLexing
+  readMethod "flatparse" = Right FlatParse
+  readMethod _ = Left "Expected conduit, list, fold, external-fold, bytestring-lexing, or flatparse"
 
 inputMode :: Parser InputMode
 inputMode = flag ReadFile MMap

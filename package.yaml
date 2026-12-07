@@ -19,6 +19,8 @@ dependencies:
 - witherable
 - neat-interpolation
 - attoparsec
+- bytestring-lexing
+- flatparse
 - conduit
 - conduit-extra
 - mmap

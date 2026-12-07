@@ -11,11 +11,13 @@ import Data.Attoparsec.ByteString (IResult (..), Parser, anyWord8, parse, parseO
 import Data.Attoparsec.ByteString.Char8 (char, decimal, double, sepBy', takeTill, takeWhile1)
 import Data.ByteString.Char8 (ByteString)
 import qualified Data.ByteString.Char8 as B
+import qualified Data.ByteString.Lex.Fractional as Lex
 import Data.Conduit (ConduitT, runConduit, yield, (.|))
 import Data.Conduit.Attoparsec (conduitParser)
 import qualified Data.Conduit.Combinators as C
 import qualified Data.Map.Strict as M
 import Data.Semigroup (Sum (..))
+import qualified FlatParse.Basic as FP
 import Options.Applicative (handleParseResult)
 import System.Environment (getArgs)
 import System.IO.MMap (mmapFileByteString)
@@ -98,6 +100,8 @@ program' (Args _ (Run filepath method inputMode)) = case method of
   List -> run inputMode filepath
   Fold -> runFold inputMode filepath
   ExternalFold -> runExternalFold inputMode filepath
+  ByteStringLexing -> runLexing inputMode filepath
+  FlatParse -> runFlatParse inputMode filepath
 
 readInput :: InputMode -> FilePath -> IO ByteString
 readInput ReadFile filepath = B.readFile filepath
@@ -131,6 +135,72 @@ runExternalFold inputMode filepath = do
   case foldRecords (flip feedMeasurementToStats) M.empty bytes of
     Right stats -> B.putStrLn (formatResults stats)
     Left e -> putStrLn e
+
+runLexing :: InputMode -> FilePath -> IO ()
+runLexing inputMode filepath = do
+  bytes <- readInput inputMode filepath
+  case foldLexingRecords (flip feedMeasurementToStats) M.empty bytes of
+    Right stats -> B.putStrLn (formatResults stats)
+    Left e -> putStrLn e
+
+runFlatParse :: InputMode -> FilePath -> IO ()
+runFlatParse inputMode filepath = do
+  bytes <- readInput inputMode filepath
+  case foldFlatParseRecords (flip feedMeasurementToStats) M.empty bytes of
+    Right stats -> B.putStrLn (formatResults stats)
+    Left e -> putStrLn e
+
+-- Controlled input: station;temperature followed by a newline.
+foldLexingRecords :: (s -> Measurement -> s) -> s -> ByteString -> Either String s
+foldLexingRecords step = go
+ where
+  go !acc bytes
+    | B.null bytes = Right acc
+    | otherwise =
+        let (station, remaining) = B.break (== ';') bytes
+         in case Lex.readSigned Lex.readDecimal (B.drop 1 remaining) of
+              Nothing -> Left "Invalid temperature"
+              Just (temperature, rest) ->
+                go
+                  (step acc (Measurement (StationName station) (Temperature temperature)))
+                  (B.drop 1 rest)
+
+flatParseTemperatureParser :: FP.Parser () Temperature
+flatParseTemperatureParser =
+  FP.withOption
+    (FP.skipSatisfyAscii (== '-'))
+    (\_ -> Temperature . negate <$> magnitude)
+    (Temperature <$> magnitude)
+ where
+  magnitude = do
+    whole <- FP.anyAsciiDecimalInt
+    FP.skipSatisfyAscii (== '.')
+    fraction <- FP.anyWord8
+    let tenths = whole * 10 + fromIntegral fraction - 48
+    pure $! fromIntegral tenths / 10
+
+flatParseMeasurementParser :: FP.Parser () Measurement
+flatParseMeasurementParser = do
+  station <- FP.byteStringOf skipStation
+  FP.skip 1
+  temperature <- flatParseTemperatureParser
+  FP.skipSatisfyAscii (== '\n')
+  pure $! Measurement (StationName station) temperature
+ where
+  -- Scan bytes without decoding UTF-8; leave the semicolon outside the slice.
+  skipStation = do
+    byte <- FP.anyWord8
+    if byte == 59 then FP.skipBack 1 else skipStation
+
+foldFlatParseRecords :: (s -> Measurement -> s) -> s -> ByteString -> Either String s
+foldFlatParseRecords step = go
+ where
+  go !acc bytes
+    | B.null bytes = Right acc
+    | otherwise = case FP.runParser flatParseMeasurementParser bytes of
+        FP.OK measurement remaining -> go (step acc measurement) remaining
+        FP.Fail -> Left "Invalid measurement"
+        FP.Err () -> Left "Invalid measurement"
 
 foldRecords :: (s -> Measurement -> s) -> s -> ByteString -> Either String s
 foldRecords step = go

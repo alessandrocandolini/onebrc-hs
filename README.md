@@ -58,8 +58,17 @@ onebrc-hs run -f resources/sample.txt --method conduit
 onebrc-hs run -f resources/sample.txt --method list
 onebrc-hs run -f resources/sample.txt --method fold
 onebrc-hs run -f resources/sample.txt --method external-fold
+onebrc-hs run -f resources/sample.txt --method bytestring-lexing
+onebrc-hs run -f resources/sample.txt --method flatparse
 ```
-`conduit` streams parsed measurements into a map, `list` builds a list before aggregation, and `fold` accumulates the map directly inside the parser. `external-fold` runs the single-record parser repeatedly and updates a strict accumulator outside the parser, using the remaining input returned by Attoparsec. Its `foldRecords` function accepts an arbitrary accumulator and update function. All four currently read the whole input file into a `ByteString`.
+`conduit` streams parsed measurements into a map, `list` builds a list before aggregation, and `fold` accumulates the map directly inside the parser. `external-fold` runs the single-record parser repeatedly and updates a strict accumulator outside the parser, using the remaining input returned by Attoparsec. Its `foldRecords` function accepts an arbitrary accumulator and update function. `bytestring-lexing` finds the station delimiter with `ByteString.break`, reads the temperature with `readSigned readDecimal`, and folds over the remaining bytes. `flatparse` uses a byte-oriented station scan and a parser for integer tenths, also with an external strict fold. Both keep the same `Map`, `Double` statistics, and output formatting as the Attoparsec methods, without an intermediate list. These experiments assume the same controlled, newline-terminated input.
+
+All methods use `ByteString.readFile` by default; add `--mmap` for read-only memory mapping. Compare parsers with the same loading mode and a non-profiling build:
+```
+./onebrc-hs run -f resources/sample3.txt --method external-fold --mmap +RTS -N1 -s
+./onebrc-hs run -f resources/sample3.txt --method bytestring-lexing --mmap +RTS -N1 -s
+./onebrc-hs run -f resources/sample3.txt --method flatparse --mmap +RTS -N1 -s
+```
 
 To get runtime performance statistics from the Haskell RTS:
 ```

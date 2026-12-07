@@ -43,13 +43,13 @@ spec = describe "Args parser" $ do
     it ("selects the " <> name <> " method") $
       parseArgsMaybe ["run", "--method", name, "-f", "data/input.txt"]
         `shouldBe` Right (Args (Flags NotVerbose) (Run "data/input.txt" selectedMethod ReadFile)))
-    [("conduit", Conduit), ("list", List), ("fold", Fold), ("external-fold", ExternalFold)]
+    [("conduit", Conduit), ("list", List), ("fold", Fold), ("external-fold", ExternalFold), ("bytestring-lexing", ByteStringLexing), ("flatparse", FlatParse)]
 
   mapM_ (\(name, selectedMethod) ->
     it ("enables mmap with the " <> name <> " method") $
       parseArgsMaybe ["run", "--mmap", "--method", name, "-f", "data/input.txt"]
         `shouldBe` Right (Args (Flags NotVerbose) (Run "data/input.txt" selectedMethod MMap)))
-    [("conduit", Conduit), ("list", List), ("fold", Fold), ("external-fold", ExternalFold)]
+    [("conduit", Conduit), ("list", List), ("fold", Fold), ("external-fold", ExternalFold), ("bytestring-lexing", ByteStringLexing), ("flatparse", FlatParse)]
 
   it "enables mmap with the default file and method" $
     parseArgsMaybe ["run", "--mmap"]
@@ -88,6 +88,6 @@ spec = describe "Args parser" $ do
         message `shouldSatisfy` isInfixOf "measurements.txt"
         message `shouldSatisfy` isInfixOf "--method"
         message `shouldSatisfy` isInfixOf "--mmap"
-        message `shouldSatisfy` isInfixOf "conduit|list|fold|external-fold"
+        message `shouldSatisfy` isInfixOf "conduit|list|fold|external-fold|bytestring-lexing|flatparse"
         message `shouldSatisfy` isInfixOf "default: fold"
       _ -> expectationFailure "Expected run help"
