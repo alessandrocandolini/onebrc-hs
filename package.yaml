@@ -19,6 +19,8 @@ dependencies:
 - witherable
 - neat-interpolation
 - attoparsec
+- conduit
+- conduit-extra
 - mmap
 
 default-extensions:

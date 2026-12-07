@@ -45,6 +45,20 @@ stack exec onebrc-hs -- run -f path/to/measurements.txt
 ```
 The input path defaults to `measurements.txt`. The `doctor` command remains available to check the CLI.
 
+Select an implementation with `--method` (default: `fold`):
+```
+stack exec onebrc-hs -- run -f resources/sample.txt --method conduit
+stack exec onebrc-hs -- run -f resources/sample.txt --method list
+stack exec onebrc-hs -- run -f resources/sample.txt --method fold
+stack exec onebrc-hs -- run -f resources/sample.txt --method external-fold
+```
+`conduit` streams parsed measurements into a map, `list` builds a list before aggregation, and `fold` accumulates the map directly inside the parser. `external-fold` runs the single-record parser repeatedly and updates a strict accumulator outside the parser, using the remaining input returned by Attoparsec. Its `foldRecords` function accepts an arbitrary accumulator and update function. All four currently read the whole input file into a `ByteString`.
+
+For example, to benchmark the Conduit implementation using the local executable:
+```
+./onebrc-hs run -f resources/sample2.txt --method conduit +RTS -N1 -s
+```
+
 To **install** the executable under `~/.local/bin`,
 ```
 stack install
@@ -73,17 +87,20 @@ eventlog2html onebrc-hs.eventlog
 ```
 Then open `onebrc-hs.eventlog.html` in a web browser.
 
-To build with **time and allocation profiling** enabled:
+To build with **time and allocation profiling** enabled and copy the executable into the project directory:
 ```
-stack build --profile
-stack exec onebrc-hs -- run -f path/to/measurements.txt +RTS -N1 -p
+stack build --profile --force-dirty --ghc-options=-fforce-recomp --copy-bins --local-bin-path .
+./onebrc-hs +RTS --info
+./onebrc-hs run -f path/to/measurements.txt +RTS -N1 -p -s -hc -l -i1
 ```
-This enables profiling for the executable and libraries, and adds cost centres to attribute execution time and allocation to the code. Dependencies may need rebuilding. The run writes a report to `onebrc-hs.prof`.
+`--profile` enables profiling for the executable and libraries, adding cost centres to attribute execution time and allocation to the code. Dependencies may need rebuilding. `--force-dirty` makes Stack rebuild the local package, and `-fforce-recomp` forces GHC to recompile and relink; this avoids retaining a stale executable when switching build modes. `--copy-bins --local-bin-path .` copies the result into the current directory. Run `./onebrc-hs` explicitly to select that binary rather than an installed executable on `PATH`.
+
+Check that `--info` reports a profiling runtime: for this threaded executable, `RTS way` should be `rts_thr_p` rather than `rts_thr`. `-p` writes the time and allocation report to `onebrc-hs.prof`. `-hc -l -i1` records a heap profile grouped by cost-centre stack at one-second intervals in `onebrc-hs.eventlog`, which can be rendered with `eventlog2html` as above. Use `-hT` instead of `-hc` to group by closure type.
 
 To return to a regular optimized build for benchmarking:
 ```
-stack build --no-library-profiling --no-executable-profiling
-stack exec onebrc-hs -- run -f path/to/measurements.txt +RTS -N1 -s
+stack build --no-library-profiling --no-executable-profiling --force-dirty --ghc-options=-fforce-recomp --copy-bins --local-bin-path .
+./onebrc-hs run -f path/to/measurements.txt +RTS -N1 -s
 ```
 `--no-library-profiling` disables profiling builds of libraries; `--no-executable-profiling` disables profiling builds of executables. Neither flag disables RTS options: the executable is configured with `-rtsopts`, so `-s` statistics and `-hT -l` heap profiling remain available. Cost-centre profiling options such as `-p` and `-hc` require a profiling build. Disable both library and executable profiling when returning to ordinary timing measurements.
 

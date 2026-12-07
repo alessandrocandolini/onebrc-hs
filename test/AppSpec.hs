@@ -2,6 +2,8 @@ module AppSpec where
 
 import App
 import Data.Attoparsec.ByteString
+import qualified Data.ByteString.Char8 as B
+import Data.Conduit (runConduit)
 import qualified Data.Map.Strict as M
 import Data.Text.Encoding (encodeUtf8)
 import Test.Hspec
@@ -22,6 +24,54 @@ spec = describe "Simple test" $ do
   it "parses a station and positive temperature, consuming all input" $
     parseOnly (measurementParser <* endOfInput) "Oslo;12.5"
       `shouldBe` Right (Measurement (StationName "Oslo") (Temperature 12.5))
+
+  describe "aggregateStats" $ do
+    it "aggregates empty input" $
+      runConduit (aggregateStats "") `shouldReturn` M.empty
+
+    it "aggregates newline-terminated measurements for repeated and UTF-8 stations" $ do
+      let input = encodeUtf8 "Zürich;10.0\nBerlin;-2.5\nZürich;11.0"
+          expected = M.fromList
+            [ (StationName (encodeUtf8 "Zürich"), Stats (Temperature 10) (Temperature 11) (Temperature 21) 2)
+            , (StationName "Berlin", initStats (Temperature (-2.5)))
+            ]
+      runConduit (aggregateStats (input <> "\n")) `shouldReturn` expected
+
+    prop "all streaming folds match the original list parser and aggregation" $
+      \readings -> ioProperty $ do
+        let row (station, tenths) =
+              B.pack (show (station `mod` 5) <> ";" <> show (fromIntegral (tenths `mod` 1999 - 999) / 10 :: Double))
+            input = B.unlines (map row (readings :: [(Int, Int)]))
+            expected = aggregate <$> parseOnly parser input
+        actual <- runConduit (aggregateStats input)
+        pure $ conjoin
+          [ Right actual === expected
+          , parseOnly aggregateStatsParser input === expected
+          , foldRecords (flip feedMeasurementToStats) M.empty input === expected
+          ]
+
+  describe "aggregateStatsParser" $ do
+    it "aggregates empty input" $
+      parseOnly aggregateStatsParser "" `shouldBe` Right M.empty
+
+    it "aggregates newline-terminated measurements for repeated and UTF-8 stations" $
+      let input = encodeUtf8 "Zürich;10.0\nBerlin;-2.5\nZürich;11.0\n"
+          expected = M.fromList
+            [ (StationName (encodeUtf8 "Zürich"), Stats (Temperature 10) (Temperature 11) (Temperature 21) 2)
+            , (StationName "Berlin", initStats (Temperature (-2.5)))
+            ]
+       in parseOnly aggregateStatsParser input `shouldBe` Right expected
+
+  describe "foldRecords" $ do
+    it "returns the initial accumulator for empty input" $
+      foldRecords (\n _ -> n + 1) (7 :: Int) "" `shouldBe` Right 7
+
+    it "applies a non-map accumulator in record order" $
+      foldRecords
+        (\n (Measurement _ (Temperature t)) -> n * 10 + round t)
+        (7 :: Int)
+        "Oslo;1.0\nBerlin;2.0\n"
+        `shouldBe` Right 712
 
   describe "formatResults" $ do
     it "formats an empty result" $
