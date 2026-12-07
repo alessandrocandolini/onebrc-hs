@@ -27,3 +27,4 @@ cabal.project.local~
 /dist-newstyle/
 tags
 measurements.txt
+onebrc-hs.eventlog.html
