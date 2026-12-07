@@ -71,6 +71,8 @@ spec = describe "Simple test" $ do
           [ Right actual === expected
           , parseOnly aggregateStatsParser input === expected
           , foldRecords (flip feedMeasurementToStats) M.empty input === expected
+          , foldLexingRecords (flip feedMeasurementToStats) M.empty input === expected
+          , foldFlatParseRecords (flip feedMeasurementToStats) M.empty input === expected
           ]
 
   describe "aggregateStatsParser" $ do
@@ -95,6 +97,23 @@ spec = describe "Simple test" $ do
         (7 :: Int)
         "Oslo;1.0\nBerlin;2.0\n"
         `shouldBe` Right 712
+
+  mapM_ (\(name, foldMeasurements) -> describe name $ do
+    it "returns the initial accumulator for empty input" $
+      let initial = [Measurement (StationName "Oslo") (Temperature 7)]
+       in foldMeasurements (flip (:)) initial "" `shouldBe` Right initial
+
+    it "matches Attoparsec record order, all tenths from -99.9 to 99.9, and UTF-8 names" $ do
+      let station n = if even n then "Zürich" else "İzmir"
+          row tenths = encodeUtf8 (station tenths) <> ";" <> B.pack (show (fromIntegral tenths / 10 :: Double))
+          input = B.unlines (map row [-999 .. 999 :: Int])
+      foldMeasurements (flip (:)) [] input `shouldBe` foldRecords (flip (:)) [] input
+
+    it "preserves negative zero" $
+      case foldMeasurements (flip (:)) [] "Oslo;-0.0\n" of
+        Right [Measurement _ (Temperature t)] -> isNegativeZero t `shouldBe` True
+        result -> expectationFailure ("Unexpected result: " <> show result))
+    [("foldLexingRecords", foldLexingRecords), ("foldFlatParseRecords", foldFlatParseRecords)]
 
   describe "formatResults" $ do
     it "formats an empty result" $
