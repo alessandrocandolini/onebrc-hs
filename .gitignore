@@ -29,4 +29,5 @@ cabal.project.local~
 tags
 measurements.txt
 onebrc-hs.eventlog.html
+resources/sample2.txt
 resources/sample3.txt

@@ -39,6 +39,9 @@ data Stats = Stats
   }
   deriving (Eq, Show)
 
+averageTemperature :: Stats -> Temperature
+averageTemperature (Stats _ _ (Temperature t) c) = Temperature $ t / fromIntegral c
+
 type AccumulatedStats = M.Map StationName Stats
 
 initStats :: Temperature -> Stats
@@ -46,9 +49,6 @@ initStats t = Stats t t t 1
 
 updateStats :: Temperature -> Stats -> Stats
 updateStats t (Stats a b c n) = Stats (min a t) (max b t) (c <> t) (n + 1)
-
-averageTemperature :: Stats -> Temperature
-averageTemperature (Stats _ _ (Temperature t) c) = Temperature $ t / fromIntegral c
 
 insertOrUpdate :: (Ord a) => (c -> b) -> (c -> b -> b) -> a -> c -> M.Map a b -> M.Map a b
 insertOrUpdate p q a c = M.alter p' a
